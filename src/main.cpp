@@ -23,8 +23,10 @@ const char* DEVICE_ID = "esp32s3-fire-alarm-01";
 constexpr bool ENABLE_SIM900A_HARDWARE = true;
 
 const char* ALERT_PHONE_NUMBERS[] = {
-  "+639124492121",
-  "+639993328833"
+  "+639389095363",
+  "+639512340387",
+  "+639128516720",
+  "+639319769676"
 };
 int TOTAL_PHONE_NUMBERS = sizeof(ALERT_PHONE_NUMBERS) / sizeof(ALERT_PHONE_NUMBERS[0]);
 
@@ -50,12 +52,12 @@ constexpr float TEMP_CLEAR_C          = 38.0f;  // Temperature alarm clears belo
 
 // MQ-2 Cold-Start Warmup Guard
 // After being powered off for a long time, the MQ-2 heater element cools down.
-// On power-on it spikes to 2000-4000+ ADC for ~2-3 minutes (false alarm zone).
-// 120s warmup mutes the buzzer while still streaming live ADC to the dashboard.
-// After warmup, the sensor must read < 700 ADC for 5 consecutive reads before arming.
-constexpr unsigned long MQ2_WARMUP_MS         = 120000UL; // 120 seconds cold-start guard
-constexpr int           MQ2_STABLE_THRESHOLD  = 700;      // ADC must be below this after warmup
-constexpr int           MQ2_STABLE_COUNT_REQ  = 5;        // consecutive stable reads required
+// On power-on it spikes to 2000-4000+ ADC (false alarm zone).
+// Warmup mutes the buzzer while streaming live ADC to the dashboard, and exits
+// immediately as soon as the ADC settles to <= 750 for 3 consecutive reads (no 120s wait).
+constexpr unsigned long MQ2_WARMUP_MS         = 120000UL; // Max warmup reference window (120s)
+constexpr int           MQ2_STABLE_THRESHOLD  = 750;      // ADC <= 750 is considered normal/stable
+constexpr int           MQ2_STABLE_COUNT_REQ  = 3;        // 3 consecutive stable reads (3s) to arm immediately
 
 // Timing Configuration - continuous rapid sampling time-to-time
 constexpr unsigned long SENSOR_INTERVAL_MS = 1000;    // Sample sensors every 1.0 second
@@ -932,31 +934,32 @@ void loop() {
     humidityPct   = readings.humidityPct;
     sensorStatus  = readings.sensorStatus;
 
-    // ── Check Cold-Start Warmup & Stabilization State ──
+    // ── Check Cold-Start Warmup & Fast Stabilization State ──
+    // Immediately exits warmup once ADC settles to <= 750 for 3 consecutive reads,
+    // so you don't have to wait 120s when the sensor is already in the 700-750 normal range.
     bool warmupActive = false;
     if (!mq2WarmedUp) {
-      if (now < MQ2_WARMUP_MS) {
-        warmupActive = true;
-        unsigned long remainingSec = (MQ2_WARMUP_MS - now) / 1000UL;
-        Serial.printf("[WARMUP] MQ-2 heating up after power-on... (%lus remaining) | ADC=%d (buzzer muted)\n",
-                      remainingSec, mq2Raw);
-      } else {
-        // 120s timer elapsed - check dynamic baseline stability
-        if (mq2Raw < MQ2_STABLE_THRESHOLD) {
-          mq2StableCount++;
-          if (mq2StableCount >= MQ2_STABLE_COUNT_REQ) {
-            mq2WarmedUp = true;
-            warmupActive = false;
-            Serial.printf("[WARMUP] ✓ MQ-2 baseline stabilized (ADC=%d). Smoke monitoring fully armed!\n", mq2Raw);
-          } else {
-            warmupActive = true;
-            Serial.printf("[WARMUP] Baseline settling... (%d/%d checks < %d ADC) | Current ADC=%d\n",
-                          mq2StableCount, MQ2_STABLE_COUNT_REQ, MQ2_STABLE_THRESHOLD, mq2Raw);
-          }
+      if (mq2Raw <= MQ2_STABLE_THRESHOLD) {
+        mq2StableCount++;
+        if (mq2StableCount >= MQ2_STABLE_COUNT_REQ) {
+          mq2WarmedUp = true;
+          warmupActive = false;
+          Serial.printf("[WARMUP] ✓ MQ-2 baseline stabilized (ADC=%d <= %d). Smoke monitoring armed (NORMAL)!\n",
+                        mq2Raw, MQ2_STABLE_THRESHOLD);
         } else {
-          mq2StableCount = 0;
           warmupActive = true;
-          Serial.printf("[WARMUP] Waiting for ADC to drop below %d... current ADC=%d\n",
+          Serial.printf("[WARMUP] Baseline settling... (%d/%d checks <= %d ADC) | Current ADC=%d\n",
+                        mq2StableCount, MQ2_STABLE_COUNT_REQ, MQ2_STABLE_THRESHOLD, mq2Raw);
+        }
+      } else {
+        mq2StableCount = 0;
+        warmupActive = true;
+        if (now < MQ2_WARMUP_MS) {
+          unsigned long remainingSec = (MQ2_WARMUP_MS - now) / 1000UL;
+          Serial.printf("[WARMUP] MQ-2 heating up... (%lus max remaining) | ADC=%d > %d (buzzer muted)\n",
+                        remainingSec, mq2Raw, MQ2_STABLE_THRESHOLD);
+        } else {
+          Serial.printf("[WARMUP] Waiting for ADC to drop to <= %d... current ADC=%d (buzzer muted)\n",
                         MQ2_STABLE_THRESHOLD, mq2Raw);
         }
       }
