@@ -388,14 +388,26 @@ app.post("/api/settings/phones", (req, res) => {
   }
   settings.phones.push(normalized);
   saveSettings(settings);
-  return res.json({ ok: true, phones: settings.phones });
+  console.log(`[settings] Phone added (${normalized}) → Phones: ${settings.phones.length} | Emails: ${(settings.emails ?? []).length}`);
+  return res.json({
+    ok: true,
+    phones: settings.phones,
+    registeredPhones: settings.phones.length,
+    registeredEmails: (settings.emails ?? []).length,
+  });
 });
 
 app.delete("/api/settings/phones/:phone", (req, res) => {
   const phone = decodeURIComponent(req.params.phone);
   settings.phones = (settings.phones ?? []).filter(p => p !== phone);
   saveSettings(settings);
-  return res.json({ ok: true, phones: settings.phones });
+  console.log(`[settings] Phone removed (${phone}) → Phones: ${settings.phones.length} | Emails: ${(settings.emails ?? []).length}`);
+  return res.json({
+    ok: true,
+    phones: settings.phones,
+    registeredPhones: settings.phones.length,
+    registeredEmails: (settings.emails ?? []).length,
+  });
 });
 
 app.post("/api/settings/phones/test", async (req, res) => {
@@ -435,14 +447,26 @@ app.post("/api/settings/emails", (req, res) => {
   }
   settings.emails.push(normalized);
   saveSettings(settings);
-  return res.json({ ok: true, emails: settings.emails });
+  console.log(`[settings] Email added (${normalized}) → Phones: ${(settings.phones ?? []).length} | Emails: ${settings.emails.length}`);
+  return res.json({
+    ok: true,
+    emails: settings.emails,
+    registeredPhones: (settings.phones ?? []).length,
+    registeredEmails: settings.emails.length,
+  });
 });
 
 app.delete("/api/settings/emails/:email", (req, res) => {
   const email = decodeURIComponent(req.params.email).toLowerCase();
-  settings.emails = (settings.emails ?? []).filter(e => e !== email);
+  settings.emails = (settings.emails ?? []).filter(e => e.toLowerCase() !== email);
   saveSettings(settings);
-  return res.json({ ok: true, emails: settings.emails });
+  console.log(`[settings] Email removed (${email}) → Phones: ${(settings.phones ?? []).length} | Emails: ${settings.emails.length}`);
+  return res.json({
+    ok: true,
+    emails: settings.emails,
+    registeredPhones: (settings.phones ?? []).length,
+    registeredEmails: settings.emails.length,
+  });
 });
 
 app.post("/api/settings/emails/test", async (req, res) => {

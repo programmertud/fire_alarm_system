@@ -192,6 +192,9 @@ export default function Registered() {
               <p className="eyebrow">PRIMARY CHANNEL</p>
               <h2>SMS Warnings 📱</h2>
             </div>
+            <span className="mc-badge badge-normal">
+              {phones.length} configured
+            </span>
           </div>
 
           <form className="phone-form" onSubmit={addPhone}>
@@ -263,6 +266,9 @@ export default function Registered() {
               <p className="eyebrow">BACKUP &amp; FALLBACK CHANNEL</p>
               <h2>Email Warnings ✉️</h2>
             </div>
+            <span className={`mc-badge ${emails.length > 0 ? "badge-normal" : "badge-standby"}`}>
+              {emails.length} configured
+            </span>
           </div>
 
           <form className="phone-form" onSubmit={addEmail}>
